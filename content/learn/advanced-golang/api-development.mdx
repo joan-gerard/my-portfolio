@@ -1,0 +1,253 @@
+---
+title: "API Development"
+draft: true
+---
+
+### Web Server and API
+
+Before building an API server in Go, it helps to clarify what web servers and APIs do, and how they fit the request–response model used by modern web apps.
+
+#### What is a web server?
+
+A **web server** hosts and delivers content over the internet. That can mean static HTML, or richer pages that also pull in JavaScript and CSS. It is the piece that makes a web application reachable to clients.
+
+#### The request–response model
+
+Network communication typically follows a **request–response** pattern:
+
+1. A **client** (often a browser) sends a request for a resource.
+2. The **server** processes that request.
+3. The server returns a **response** with the appropriate content (or an error).
+
+Visiting a site like `wikipedia.com` is this flow in action: the URL becomes a request that travels through the network; the web server handles it and responds with the homepage.
+
+#### Use cases of an HTTP server
+
+HTTP servers commonly:
+
+- Serve static assets (HTML, CSS, JavaScript)
+- Deliver multimedia (images, video)
+- Return HTTP status codes for success and errors
+- Handle concurrent requests from many users
+- Match and rewrite URLs (routing, SEO-friendly paths)
+- Generate dynamic content with server-side logic
+
+#### Understanding APIs
+
+An **API** (Application Programming Interface) is a set of protocols and definitions that lets software systems talk to each other without exposing each other's internals.
+
+You integrate with an external service (for example the [Google Maps API](https://developers.google.com/maps)) through its public contract instead of reimplementing that service. In the request–response model, the API sits between the client and backend systems (databases, other services) and mediates those data exchanges.
+
+> Web servers focus on hosting and delivering content. APIs focus on structured integration between applications. Together they underpin how clients and backends communicate on the web.
+
+### Creating an API server
+
+A minimal RESTful API server in Go uses the standard library [`net/http`](https://pkg.go.dev/net/http) package: register handlers for URL patterns, then start listening with `ListenAndServe`.
+
+#### Project setup
+
+Create a `main.go` with a `main` package and empty `main` function:
+
+```go
+package main
+
+func main() {
+}
+```
+
+#### Exploring `net/http`
+
+The package covers both **clients** and **servers**. Client helpers include `http.Get` and `http.Post`. On the server side, `ListenAndServe` binds a TCP address and uses a handler to process requests.
+
+Inspect the docs from the terminal when needed:
+
+```bash
+go doc http ListenAndServe
+go doc http DefaultServeMux
+```
+
+#### Registering handlers
+
+Map URL patterns to handlers with `http.Handle` (an `http.Handler`) or `http.HandleFunc` (a function):
+
+```go
+package main
+
+import (
+	"fmt"
+	"html"
+	"net/http"
+)
+
+func main() {
+	http.Handle("/foo", fooHandler)
+
+	http.HandleFunc("/bar", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "Hello, %q", html.EscapeString(r.URL.Path))
+	})
+}
+```
+
+With a `nil` handler, `ListenAndServe` uses **`DefaultServeMux`** — the default request multiplexer that matches incoming URLs to registered patterns and calls the matching handler.
+
+#### Starting the server
+
+Listen on `localhost:10000` with the default mux:
+
+```go
+http.ListenAndServe("localhost:10000", nil)
+```
+
+#### Homepage endpoint
+
+Register a handler for a path, then define a function that takes `http.ResponseWriter` and `*http.Request`. Use `fmt.Fprintf` to write the response body:
+
+```go
+package main
+
+import (
+	"fmt"
+	"net/http"
+)
+
+func homepage(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintf(w, "Welcome to homepage")
+	fmt.Println("Endpoint hit: homepage")
+}
+
+func main() {
+	http.HandleFunc("/foo", homepage)
+	http.ListenAndServe("localhost:10000", nil)
+}
+```
+
+Run it with `go run main.go`, then open `http://localhost:10000/foo`. The browser shows `Welcome to homepage`; the console logs `Endpoint hit: homepage`.
+
+Only registered paths respond — changing `/` to `/foo` means only `/foo` is active.
+
+> `HandleFunc` registers on `DefaultServeMux`. `fmt.Fprintf` writes formatted output to the response writer and returns the byte count plus any error.
+
+### Project Overview
+
+The course project is an API server that manages **products** stored in a database. Each product has four fields: **ID**, **name**, **quantity**, and **price**.
+
+Five RESTful endpoints cover the usual CRUD operations:
+
+| Method   | Path            | Purpose                                      |
+| -------- | --------------- | -------------------------------------------- |
+| `GET`    | `/products`     | List all products                            |
+| `GET`    | `/product/{ID}` | Fetch one product by ID                      |
+| `POST`   | `/product`      | Create a product from the request body       |
+| `PUT`    | `/product/{ID}` | Update an existing product                   |
+| `DELETE` | `/product/{ID}` | Remove a product from the database           |
+
+> Keep each endpoint aligned with REST conventions (resource nouns, HTTP verbs, ID in the path) so the API stays consistent and predictable.
+
+### Mux Router
+
+Build the products API in stages: an in-memory slice and `net/http` first, then swap in [Gorilla Mux](https://github.com/gorilla/mux) for cleaner routing and path variables.
+
+#### Product model and basic server
+
+Define a `Product` struct and seed an in-memory slice. Register a homepage and listen on port `10000`:
+
+```go
+type Product struct {
+	Id       string  `json:"Id"`
+	Name     string  `json:"Name"`
+	Quantity int     `json:"Quantity"`
+	Price    float64 `json:"Price"`
+}
+
+var Products []Product
+
+func homePage(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintf(w, "Welcome to the HomePage!")
+	log.Println("Endpoint Hit: homePage")
+}
+
+func main() {
+	Products = []Product{
+		{Id: "1", Name: "Chair", Quantity: 100, Price: 100.00},
+		{Id: "2", Name: "Desk", Quantity: 200, Price: 200.00},
+	}
+	http.HandleFunc("/", homePage)
+	http.ListenAndServe(":10000", nil)
+}
+```
+
+#### Returning JSON
+
+`encoding/json` encodes the slice to the response writer:
+
+```go
+func returnAllProducts(w http.ResponseWriter, r *http.Request) {
+	log.Println("Endpoint hit: returnAllProducts")
+	json.NewEncoder(w).Encode(Products)
+}
+
+func handleRequests() {
+	http.HandleFunc("/products", returnAllProducts)
+	http.HandleFunc("/", homePage)
+	http.ListenAndServe(":10000", nil)
+}
+```
+
+`GET http://localhost:10000/products` returns the product list as JSON.
+
+#### Fetch by ID with path slicing
+
+With the standard library, pull the ID from the URL by slicing after `/product/`:
+
+```go
+func getProduct(w http.ResponseWriter, r *http.Request) {
+	key := r.URL.Path[len("/product/"):]
+	for _, product := range Products {
+		if product.Id == key {
+			json.NewEncoder(w).Encode(product)
+			return
+		}
+	}
+}
+```
+
+Register it with `http.HandleFunc("/product/", getProduct)`. This works, but string slicing is brittle.
+
+#### Gorilla Mux
+
+**Mux** (HTTP request multiplexer) is a popular router that sits on top of `net/http`. It supports method-based routing and path variables like `/product/{id}`.
+
+Install with:
+
+```bash
+go get github.com/gorilla/mux
+```
+
+Mux implements `http.Handler`, so pass the router to `ListenAndServe`. Extract variables with `mux.Vars(r)` instead of slicing the path:
+
+```go
+func getProduct(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+	key := vars["id"]
+	for _, product := range Products {
+		if product.Id == key {
+			json.NewEncoder(w).Encode(product)
+			return
+		}
+	}
+	http.Error(w, "Product not found", http.StatusNotFound)
+}
+
+func handleRequests() {
+	myRouter := mux.NewRouter().StrictSlash(true)
+	myRouter.HandleFunc("/products", returnAllProducts).Methods("GET")
+	myRouter.HandleFunc("/product/{id}", getProduct).Methods("GET")
+	myRouter.HandleFunc("/", homePage).Methods("GET")
+	http.ListenAndServe(":10000", myRouter)
+}
+```
+
+`GET /product/2` returns the Desk product as JSON. Unknown IDs get a `404`.
+
+> Standard `net/http` is enough for simple routes. Mux pays off when you need path variables, HTTP method constraints, and clearer route definitions.
+

@@ -1,0 +1,65 @@
+---
+title: "Start the Client Engagement"
+draft: true
+---
+
+> **Takeaway:** Before touching any client system, I agree on the smallest access I need, and why.
+
+## The client and the problem
+
+Cargoway Logistics is a made-up B2B delivery company used in the course. Customers keep asking "Where is my package?" The answer is already in the system, but they wait for support staff to look it up.
+
+The pilot is a small first version: a chat assistant that answers that question.
+
+The people involved:
+
+- **Susan**, project sponsor, makes the big decisions
+- **Brian**, IT Lead, looks after system access and the AWS account
+- **Mike**, Support Lead, approves refunds
+- **Emily**, a test customer
+
+The catch: the client's systems are old or limited, and they're careful about giving outsiders access.
+
+## The access conversation
+
+I did a role play with Brian. I prepared a script skeleton first. This is the plan I'd take into a real meeting.
+
+I'd open with:
+
+> "You're responsible for systems with real customers and money, so I want to start without connecting to any of them."
+
+**What I'd ask for in week one**
+
+| What                                                     | Why                                          |
+| -------------------------------------------------------- | -------------------------------------------- |
+| ERP structure for shipment data (no records)             | To build a local database shaped like theirs |
+| A few invented or anonymised rows, including messy cases | To test more than the easy answers           |
+| What the status codes mean                               | To give customers the right answer           |
+| An anonymised carrier CSV sample                         | To understand delivery events                |
+
+**What can wait**
+
+| What                      | Ask when                                                        |
+| ------------------------- | --------------------------------------------------------------- |
+| Help desk API             | Shipment lookup works locally                                   |
+| Read-only live ERP access | Demo answers are correct and Brian is comfortable with the risk |
+| Payments API              | Refunds are in scope, with Mike's approval step agreed          |
+
+**Handling pushback**
+
+- **"I can just give you admin."** "Thanks, but I don't need it, and it adds risk for both of us."
+- **"I can't share real records."** "That's fine. The structure and status meanings are enough to start."
+
+## What I set up
+
+I cloned the starter repository and started local stand-ins for the client's systems with Docker Compose:
+
+- a Postgres database playing the old ERP
+- mock help desk, payments and carrier services
+- MailPit, a local mailbox that catches test emails
+
+I sent test requests to check that the ERP and mock services responded before building on them. Then I added a second database for the pilot itself, using Postgres with pgvector. It can later help the assistant search the client's policy documents.
+
+## What I learned
+
+Coming from JavaScript, `uv` felt familiar. It covers much of what I'd use npm, npx and nvm for. `uv sync` installs the exact versions in the lock file, so the project behaves the same across machines.

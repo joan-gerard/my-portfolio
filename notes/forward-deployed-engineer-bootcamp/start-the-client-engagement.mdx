@@ -1,0 +1,432 @@
+---
+title: "Start the Client Engagement"
+draft: true
+---
+
+Run mock client systems with Docker Compose and see the finished assistant answer customers.
+
+### Welcome
+
+An FDE works closely with one client and builds software that fits the client's real work. The client I am working with is Cargoway Logistics, a made-up delivery company. The client needs help handling customer requests, for example: "Where is my package?"
+
+I started with the first agreement and worked toward a working assistant:
+
+1. Agree on what the client needs, then build the small first version (the pilot).
+2. Turn customer messages into clean data the code can use.
+3. Compare OpenAI and Anthropic models and choose one for the pilot.
+4. Build the agent, where the model can call functions, for example to look up a shipment.
+5. Build a chat page so I can test it, and adapt to the client's systems.
+6. Build an MCP server so other AI tools can use those systems.
+7. Keep risky actions, like refunds, behind approval from staff, an admin, or another person.
+
+To make the system more reliable, I learned to:
+
+- **Evals:** test the model's answers
+- **Tracing:** see what each call did, and the related concepts
+- **RAG:** let the assistant read the client's own policy documents before it answers
+- **Prompt injection:** attack the assistant with hidden instructions inside the message, then fix the issues I find
+- **Automatic check:** code changes go through a check, and if tests fail, the change is stopped
+
+Finally, I deploy to AWS and measure the pilot with numbers clients care about. I also write handover docs:
+
+- **Runbooks** tell the client how to run the system.
+- **Architecture Decision Records (ADRs)** are short records of decisions.
+
+By the end I have a Python assistant on FastAPI running on AWS, and the documents needed for handover.
+
+### Meet Cargoway
+
+An FDE works closely with one client and builds software for its real work and needs. A **pilot** is a small first version that the client starts before committing further.
+
+The client is Cargoway Logistics, a B2B logistics company: a company that serves other businesses.
+
+The stakeholders:
+
+- **Susan, project sponsor:** backs the pilot and makes the big decisions
+- **Brian, IT Lead:** looks after system access and the AWS account
+- **Mike, Support Lead:** leads the support team and approves refunds
+- **Emily:** a test customer
+
+The planned pilot:
+
+- Customers enquire about a shipment on a chat page.
+- The assistant reads the answer from the client's systems. Those systems are old or limited.
+
+The client's systems include:
+
+- A legacy ERP on Postgres. It stores shipments and has no API.
+- A help desk API with rate limits
+- A payments API
+- A nightly CSV file from the carrier, containing delivery events
+
+Customers keep asking about shipment status, then wait a while for an answer that is already in the ERP. Support staff answer those requests manually. The client wants an assistant for customer support. The client's systems are hard to reach, and they are cautious about giving an external party access to them.
+
+My first job as FDE is to find out more: what does the client need? Together we agree on the pilot, then I build it.
+
+### Stack Overview
+
+Before the assistant can answer one customer, something has to run it on my laptop. The client has a database, a help desk, and a payment system. My code needs Python, and my work needs a history. Each tool here takes one of those jobs. For each one, I noted what it is, why the pilot needs it, and where I meet it again.
+
+**Docker** runs programs in containers. A container is a program that runs on my computer, but stays separated from everything else on it. Docker Compose starts several containers together. I describe them in one file, called the compose file.
+
+- **Why the pilot needs it:** the client systems start with one command.
+- **Where I see it next:** I start the systems later in this section. Later, before I deploy to AWS, I package the pilot itself in a Docker image.
+
+**Python** is the language of the whole pilot. **uv** manages the project's Python setup. The usual problem is "it works on my machine": often, two machines have different library versions. uv saves the exact versions in a lock file. The command `uv sync` installs those versions.
+
+- **Why the pilot needs it:** I get the same library versions.
+- **Where I see it next:** I run `uv sync` before I start the client systems.
+
+**Git** keeps the history of my files. **GitHub** stores that history online in a repository. The GitHub CLI, called `gh`, lets me do GitHub tasks from the terminal.
+
+- **Why the pilot needs it:** the code starts from a starter repository, and each lesson that changes code has its own commit, a saved step in the history.
+- **Where I see it next:** later, GitHub Actions run automatic checks on my changes. This is called CI, and it can stop a change that breaks the assistant. I also use `gh` to open a pull request and watch its checks.
+
+**Postgres** is an open source database. I ask it questions in SQL. **pgvector** is an extension that stores vectors, a list of numbers that stand for the meaning of a text. It finds the vectors closest to a question, so the assistant can find text with a similar meaning, even when they use different words.
+
+- **Why the pilot needs it:** one Postgres database plays the client's old ERP, so it is a system that stores shipments. A second one with pgvector stores the pilot's own data.
+- **Where I see it next:** I add the pilot's database to the compose file in this section. Much later, pgvector helps the assistant find the client's policies.
+
+The assistant signs customers in with a code sent by email. I do not want to send real emails while I build. **MailPit** is a local mailbox for testing. It catches the email and shows it on a web page on my laptop. By default, nothing leaves for a real inbox.
+
+- **Why the pilot needs it:** I can test sign-in as many times as I like.
+- **Where I see it next:** it starts together with the client's systems, so I do not install it myself.
+
+**Claude Code** is a coding agent from Anthropic. It reads my project, edits files, and runs commands. I tell it what I want in plain language, and I check its work.
+
+- **Why the pilot needs it:** a client project needs documents as much as code.
+- **Where I see it next:** it helps me write both, starting with the problem statement for the client.
+
+My laptop is a small copy of the client's company. Docker Compose runs the client's systems, MailPit, and both databases. uv installs the library versions from the lock file. Git records each step, and GitHub keeps a copy online. Claude Code works in my project folder next to me. My code sits in the middle. It talks to the databases and the other systems, and it sends its emails to MailPit.
+
+### Practice Role Play: Discuss System Access With the Client IT Lead
+
+#### Scenario
+
+You are a forward deployed engineer at the start of a pilot with Cargoway Logistics, a delivery company. A pilot is a small first version that people can try. This one is an assistant that answers the question customers keep asking: "Where is my shipment?" You are in a short online meeting with Brian, the IT lead at Cargoway. He is careful about giving an outside engineer access to the ERP (the old system that stores shipments), the help desk and the payments system. By the end of the meeting, you want both of you to agree on what access the pilot needs in the first week, what can wait, and why the work starts on local copies of the systems.
+
+#### Roles
+
+- **Brian:** IT lead at Cargoway Logistics.
+- **Me:** a forward deployed engineer who is starting the first week of a pilot.
+
+#### About Brian
+
+Brian looks after the systems that Cargoway uses every day, and he answers for what happens to them. He is friendly but careful, because a mistake by an outsider could affect real customers or real money. He gives more trust when he hears a clear reason, a small first step and an honest answer about risk. He pushes back when someone asks for more access than the task needs.
+
+#### Goals
+
+By the end of the meeting, Brian should know three things:
+
+1. Which access the pilot needs in the first week, with a clear reason for each system.
+2. Which access can wait, and what would have to happen before I ask for it.
+3. Why the work starts on local copies, and how that protects customers and money.
+
+**1. Week-one access, with a reason for each system**
+
+When I specify access, I make it system by system:
+
+- **ERP:** read-only. Reason: local testing of shipment lookup logic before going live.
+- **Help desk:** none in week 1. Reason: not required to answer "Where is my shipment?" for the pilot scope.
+- **Payments:** none in week 1. Reason: the pilot does not process payments.
+
+A useful way to say this: "So basically, to be able to help you, we would need read-only access to your ERP, or as an alternative, you could forward us a sample of your shipment data. We could use that in our system locally, so we can test our system before we plan on sending it live. For the first week we don't need help desk access or payments access for this pilot scope."
+
+**2. What can wait, and what has to happen first**
+
+I explicitly limit scope by stating I don't need access to any other database or APIs in the first week. I also raise that courier partner information would be useful, which signals what might be needed later. When I mention future needs, I add a clear if/then trigger, for example: "If local testing shows X gaps, then we'll request Y access after the first validation milestone."
+
+**3. Why the work starts on local copies**
+
+I propose using local copies, with sample shipment data as the read-only ERP alternative, to test before planning to send live. I ask for a comprehensive sample and schema to cover real situations, which supports safe local testing. I frame the rationale explicitly: "We start on local copies to avoid unintended impacts on customer shipments and to prevent any operational or financial side effects while we validate the pilot."
+
+#### Meeting with Brian
+
+Leave with agreement on week-one access, what waits, and why the work starts locally.
+
+**Open with**
+
+> "You're responsible for systems with real customers and money, so I want to start without connecting to any of them. I'll build stand-ins on my laptop, and I need a few things from you to make them realistic."
+
+**Ask for in week one**
+
+| What                                                     | Why                                         |
+| -------------------------------------------------------- | ------------------------------------------- |
+| ERP structure for shipment data (no records)             | To build a local database shaped like yours |
+| A few invented or anonymised rows, including messy cases | To test more than the easy answers          |
+| What the status codes mean                               | To give customers the right answer          |
+| Carrier CSV sample, anonymised                           | To understand delivery events               |
+
+**Leave for later**
+
+| What                      | Ask when                                                          |
+| ------------------------- | ----------------------------------------------------------------- |
+| Help desk API             | The shipment lookup works locally                                 |
+| Read-only live ERP access | The demo answers are correct and you're comfortable with the risk |
+| Payments API              | Refunds are in scope, with Mike's approval step agreed            |
+
+Write access to the ERP isn't needed, since the pilot only reads shipment status.
+
+**If Brian says...**
+
+- **"Why not use the live ERP?"** "A mistake of mine there could affect real customers. On my laptop it can't."
+- **"I can just give you admin."** "Thanks, but I don't need it, and it adds risk for both of us."
+- **"What will you do with the data?"** "Use it only to build and test shipment answers, and take no more than that needs."
+- **"I can't share real records."** "That's fine. The structure and status meanings are enough to start."
+- **"What happens next?"** "I'll show you a working local demo, then ask for the next small step."
+
+**Close with**
+
+> "So: I get the structure and samples this week, nothing connects to live systems, and help desk and payments wait. Does that protect what you're responsible for?"
+
+#### If the conversation is with someone non-technical
+
+This is a different conversation from the meeting with Brian. Use everyday words and focus on what it means for customers, money and their time.
+
+| Instead of                | Say                                                    |
+| ------------------------- | ------------------------------------------------------ |
+| Local copy                | A practice version on my laptop                        |
+| Schema                    | How your information is organised                      |
+| Sample data               | Made-up examples that look like real ones              |
+| Read-only access          | I can look, but I can't change anything                |
+| Production or live system | The system your team and customers rely on today       |
+| API                       | A controlled way for two systems to talk to each other |
+
+**Open with**
+
+> "Customers keep asking where their package is. I want to build an assistant that answers that. I'll practise on made-up information first, so nothing I do can affect your customers."
+
+**Ask**
+
+- "What do customers usually ask, in their own words?"
+- "When someone asks where a package is, what do you check, step by step?"
+- "Which cases are tricky, such as delays or lost packages?"
+- "Who knows how the shipment information is stored?"
+
+**Say what you need from them**
+
+> "To build this, I need a few things from you. Can we agree who will get each one, and by when?"
+
+| What I need                             | How to ask                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Example questions                       | "Can you share a few typical customer messages, with names and personal details removed?" |
+| Good answers                            | "For each one, what would your team reply?"                                               |
+| Made-up or anonymised shipment examples | "Can you show me what you look at to answer, with real details hidden?"                   |
+| A technical contact                     | "Who can tell me how this information is stored?"                                         |
+| Time to check results                   | "Could you spare 30 minutes to tell me if the answers are right?"                         |
+
+**Check you understood each other**
+
+> "Let me say it back to make sure I've got it right. What did I miss?"
+
+### About uv
+
+Coming from JavaScript, `uv` is the closest equivalent to npm, pnpm, or bun in the Python world. It actually handles a bit more out of the box, combining npm, npx, and nvm into one tool. If I know JavaScript, I already understand most of how `uv` works.
+
+#### Side-by-side comparison
+
+| Concept                 | Node / JS world                        | Python (`uv`) world      | What it does                                                            |
+| ----------------------- | -------------------------------------- | ------------------------ | ----------------------------------------------------------------------- |
+| Manifest file           | `package.json`                         | `pyproject.toml`         | Lists project metadata and dependencies                                 |
+| Lockfile                | `package-lock.json` / `pnpm-lock.yaml` | `uv.lock`                | Locks exact dependency versions for repeatable builds                   |
+| Dependency folder       | `node_modules/`                        | `.venv/`                 | Local folder where packages live. Do not commit to Git                  |
+| Init a project          | `npm init`                             | `uv init`                | Creates project boilerplate and manifest file                           |
+| Install a package       | `npm install axios`                    | `uv add httpx`           | Adds the package to the manifest, updates the lockfile, and installs it |
+| Install from lockfile   | `npm ci` / `npm install`               | `uv sync`                | Installs exact versions listed in the lockfile                          |
+| Run a command or script | `npm run test` / `npx jest`            | `uv run pytest`          | Runs commands inside the project's local environment                    |
+| One-off CLI tools       | `npx create-react-app`                 | `uvx ruff check .`       | Downloads and runs a CLI tool temporarily without a global install      |
+| Runtime version manager | `nvm install 22`                       | `uv python install 3.13` | Installs and switches Python versions, like nvm or fnm                  |
+
+#### Two mental shifts from Node to Python
+
+**1. Virtual environments (`.venv`) instead of `node_modules`**
+
+Node automatically looks for a `node_modules` folder in the current directory. Traditional Python installs packages globally on the machine unless I manually create and activate an isolated folder called a virtual environment (`.venv`). `uv` hides this: when I type `uv run ...`, it automatically creates, updates, and uses `.venv` behind the scenes, so it feels closer to Node.
+
+**2. No scripts block in `pyproject.toml`**
+
+In `package.json`, custom aliases live under `"scripts": { "dev": "..." }`. Standard `pyproject.toml` does not have an exact built-in equivalent for custom task aliases yet, so `uv run` is used to execute Python files or installed CLI tools directly, for example `uv run main.py` or `uv run fastapi dev`.
+
+### Mock the the Client Systems
+
+The work starts on local copies: stand-ins that run on my laptop and behave like the client's systems. The starter repository describes those stand-ins in one file, `compose.yaml`. Docker Compose reads that file and starts the containers together. This is the initial file. After that, I add the pilot's own database.
+
+```yaml
+name: cargoway
+
+services:
+  erp:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: erp_admin
+      POSTGRES_PASSWORD: erp_admin
+      POSTGRES_DB: erp
+    ports:
+      - "5434:5432"
+    volumes:
+      - ./erp/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp_admin -d erp"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mocks:
+    build: ./mocks
+    ports:
+      - "8100:8100"
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+```
+
+`name: cargoway` labels this group of containers, so they stay separate from other projects on the same machine.
+
+#### erp: the legacy ERP
+
+The ERP is a Postgres 17 database. It has no API. The assistant later reads shipment data with SQL.
+
+- **`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`:** local login details for this practice database. The user is `erp_admin`, the password is `erp_admin`, and the database name is `erp`.
+- **`5434:5432`:** Postgres listens on port `5432` inside the container. On my laptop I reach it at `5434`, which leaves the usual local Postgres port free.
+- **The volume:** `./erp/init.sql` is mounted into Postgres's init folder. On the first start, Postgres runs that file: it creates the tables and inserts the sample customers and shipments.
+- **`:ro`:** read-only. The container can read the file. It leaves my copy of `init.sql` unchanged.
+- **The healthcheck:** every 5 seconds it asks `pg_isready` whether the database is accepting connections. Compose can then tell when the database is ready, which is later than the moment the container has started.
+
+#### mocks: help desk, payments, and the carrier file
+
+`build: ./mocks` means Docker builds an image from the `mocks` folder, instead of pulling a ready-made image. One process on port `8100` stands in for three client systems:
+
+- the help desk API, which has rate limits
+- the payments API
+- the nightly carrier CSV
+
+I reach them at `http://localhost:8100`.
+
+#### mailpit: the local mailbox
+
+MailPit catches test email.
+
+- Port `1025` is where the assistant sends mail, the same job a real mail server would do.
+- Port `8025` is the web page where I read that mail: `http://localhost:8025`.
+
+This first file starts the client's world: the ERP, the mock APIs, and the mailbox. My Python code runs beside it, after `uv sync`.
+
+#### Start the client systems
+
+I start the stand-ins with one command, from the project folder:
+
+```bash
+docker compose up -d --wait
+```
+
+- **`up`:** create and start the services in `compose.yaml`. On the first run, Docker also pulls the images and builds the `mocks` image.
+- **`-d`:** detached mode. The containers keep running in the background, so the terminal stays free.
+- **`--wait`:** hold until the services are ready. The ERP counts as ready when its healthcheck passes. Mocks and MailPit have no healthcheck, so they count as ready once the container has started.
+
+#### Test the services
+
+After the containers are up, I check that each stand-in actually answers.
+
+**ERP**
+
+```bash
+docker compose exec -T erp psql -U erp_admin -d erp -c 'SELECT count (*) FROM TBL_SHP'
+```
+
+`exec` runs a command inside a running container. `-T` skips a terminal, which is enough for a one-line query. `psql` is the Postgres client. `-U erp_admin` and `-d erp` use the login from the compose file. `-c` sends one SQL statement: count the rows in `TBL_SHP`, the shipments table.
+
+A working ERP prints `6`. That is the number of sample shipments from `init.sql`.
+
+**Help desk**
+
+```bash
+curl -s -H 'X-Api-Key: demo-helpdesk-key' 'localhost:8100/helpdesk/tickets?customer=C-1001&status=open&page=1'
+```
+
+`curl` sends an HTTP request. `-s` hides the progress meter. The help desk wants the header `X-Api-Key`. The query asks for Emily's open tickets, customer `C-1001`, page 1. The mock returns two tickets per page, newest first, so a working reply is tickets `T-5` and `T-3`.
+
+**Mock server**
+
+```bash
+curl -s localhost:8100/health
+```
+
+This asks whether the mock process is up. A working reply is `{"status":"ok"}`.
+
+```bash
+curl -s localhost:8100/carrier/latest.csv | head -3
+```
+
+This fetches the carrier CSV. `head -3` keeps the header row and the first two events, which is enough to see that the file is there.
+
+```bash
+curl -s -X POST localhost:8100/payments/refunds -H 'Idempotency-Key: demo-1' -H 'Content-Type: application/json' -d '{"amount_cents": 100, "customer_id": "C-1001"}'
+```
+
+This posts a test refund. `-X POST` is the HTTP method. The payments API requires an `Idempotency-Key`, so repeating the same key returns the same refund. The JSON body sends 100 cents for customer `C-1001`. A first successful call returns a refund such as `RF-0001` with status `paid`.
+
+```bash
+curl -sX POST localhost:8100/reset
+```
+
+This resets the mock server: tickets, rate-limit counters, and refunds go back to the starting state. The reply is `{"reset":true}`. `-sX` is the same as `-s -X`.
+
+#### Add the pilot database
+
+The ERP is the client's system. The pilot also needs a database of its own. I add a second Postgres service to `compose.yaml`:
+
+```yaml
+  pilot-db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: pilot
+      POSTGRES_PASSWORD: pilot
+      POSTGRES_DB: pilot
+    ports:
+      - "5433:5432"
+    volumes:
+      - pilot-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pilot -d pilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pilot-data:
+```
+
+- **`pgvector/pgvector:pg17`:** Postgres 17 with the pgvector extension already included. The pilot can store vectors here later, when the assistant searches the client's policies.
+- **`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`:** local login details. The user, password, and database name are all `pilot`.
+- **`5433:5432`:** Postgres still listens on `5432` inside the container. On my laptop I reach this database at `5433`. The ERP stays on `5434`, so the two databases do not share a port.
+- **The named volume `pilot-data`:** this stores the database files at `/var/lib/postgresql/data`. The files live outside the container, so recreating the container keeps the data. The top-level `volumes:` block declares that named volume.
+- **The healthcheck:** the same idea as the ERP. Every 5 seconds it asks `pg_isready` whether this database is accepting connections.
+
+After this change, I run `docker compose up -d --wait` again. Compose starts the new `pilot-db` service and waits until its healthcheck passes.
+
+### Knowledge recap
+
+I try each question first, then check the answer.
+
+**1. Why are the local stand-ins for the client's systems described in one Compose file?**
+
+One command can then start them together.
+
+**2. The pilot database runs Postgres. Why map it to port `5433` on my computer instead of the usual one?**
+
+To avoid a clash with another Postgres there.
+
+**3. A new pilot database starts fine, but its test row is gone after `down` and `up`. Why?**
+
+The volume sits on the wrong folder for Postgres data. Postgres only saves data persistently when the volume is mounted at its data folder, so a mount to the wrong folder leaves the test row behind when the container is recreated.
+
+**4. The code works on one student's laptop and fails on another. How does uv's lock file help?**
+
+It gives both laptops the same saved library versions. uv's lock file records the exact library versions for the project, helping both laptops install the same versions and avoid differences that can cause the code to fail.
+
+**5. The client's systems have just started. Why send each one a request before writing code?**
+
+I send each system a quick request to confirm it responds before my code relies on it, so I can catch startup problems early.
