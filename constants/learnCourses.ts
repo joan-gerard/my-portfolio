@@ -162,8 +162,8 @@ export const forwardDeployedEngineerCourse: LearnCourse = {
   slug: "forward-deployed-engineer-bootcamp",
   title: "Forward Deployed Engineer",
   description:
-    "Take an AI pilot from discovery call to production: Python agents, client data, evals and approvals, deployed to AWS.",
-  tags: ["AI", "DevOps"],
+    "Learning to take an AI pilot from discovery call to live handover: scoping, Python agents, evals, approvals and AWS.",
+  tags: ["AI", "Client Delivery"],
   chapters: [
     {
       slug: "start-the-client-engagement",
